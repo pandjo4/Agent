@@ -28,3 +28,11 @@ Bez ovisnosti — samo Node.js (>= 18). Server: HTTP + Server-Sent Events.
 
 Napomene: na besplatnom Renderu servis „zaspi" nakon ~15 min neaktivnosti (prvo otvaranje traje ~50 s),
 a restart briše aktivne sobe (stanje je u memoriji). Osvježavanje stranice tokom partije je sigurno.
+
+
+## Dorade u ovoj verziji
+- Ispravljeno skupljanje kartica u arsenalu: kartice sada imaju stabilnu širinu i visinu, a tri simbola kretanja ostaju čitljiva.
+- Ilustracije agenata sada koriste cijeli raspoloživi prostor kartice uz `object-fit: contain`, bez odsijecanja.
+- Dodane su glađe, suptilnije animacije i jasniji slojevi između ilustracije, naslova i simbola.
+- Ispravljen životni ciklus SSE veze: klijenti se sada uklanjaju kada se zatvori odgovor/stream, a ne čim se završi čitanje HTTP zahtjeva.
+- Provjereni su JavaScript sintaksa, testovi karata (63/63) i simulacija 2.000 partija (0 zaglavljenih).

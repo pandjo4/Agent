@@ -108,7 +108,7 @@ async function api(req, res, url) {
     res.write(`event: state\ndata: ${JSON.stringify(viewOf(room, seat))}\n\n`);
     broadcast(room); // javi drugom igraču da je ovaj online
     const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { /* */ } }, 15000);
-    req.on('close', () => { clearInterval(ping); room.clients.delete(client); broadcast(room); });
+    res.on('close', () => { clearInterval(ping); room.clients.delete(client); broadcast(room); });
     return;
   }
   if (req.method !== 'POST') return json(res, 405, { error: 'Metoda nije dozvoljena.' });

@@ -77,7 +77,7 @@
     const lvl = o.level;
     const icons = A.icons.map((ic, i) => iconHTML(ic, lvl === i)).join('');
     return `<div class="card agent t-${card.type}${o.cls ? ' ' + o.cls : ''}" style="--w:${o.w || 104}px" data-id="${esc(card.id)}" title="${esc(A.name)}: ${A.icons.map((i) => (i === 'WIN' ? 'POBJEDA' : i === 'LOSE' ? 'PORAZ' : i)).join(' / ')}">
-      <div class="ch">${esc(A.name)}</div><div class="art"><img class="agent-art-img" src="assets/agents/${card.type}.png" alt="" onerror="this.remove();this.nextElementSibling.style.display='grid'"><span class="art-fallback">${A.emoji}</span></div><ul class="icons">${icons}</ul>${o.ribbon ? `<div class="ribbon">${o.ribbon}</div>` : ''}</div>`;
+      <div class="ch">${esc(A.name)}</div><div class="art"><img class="agent-art-img" src="assets/agents/${card.type}.png" alt="" draggable="false" decoding="async" onerror="this.remove();this.nextElementSibling.style.display='grid'"><span class="art-fallback">${A.emoji}</span></div><ul class="icons">${icons}</ul>${o.ribbon ? `<div class="ribbon">${o.ribbon}</div>` : ''}</div>`;
   }
   function backCard(w, cls) { return `<div class="card back${cls ? ' ' + cls : ''}" style="--w:${w || 56}px"><div class="bk"><i>🕵️</i>AGENT<br>AVENUE</div></div>`; }
   function bmCard(id, o) {

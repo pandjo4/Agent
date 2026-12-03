@@ -361,3 +361,74 @@ body{font-feature-settings:"kern";letter-spacing:.005em}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
 }
+
+
+/* ===== FIX PACK: stabilne dimenzije karata + citljivi simboli ===== */
+/* Grid stavka ne smije sama sebi određivati širinu preko min(100%, ...):
+   to je uzrok kolapsa kartice i ikonica u arsenalu na pojedinim browserima. */
+.tableau{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(86px,86px));
+  justify-content:start;
+  align-items:start;
+  gap:12px 10px;
+}
+.tableau .stack{
+  width:86px;
+  min-width:86px;
+  min-height:121px;
+  display:flex;
+  align-items:flex-start;
+  justify-content:center;
+  position:relative;
+  padding:5px 0 0;
+}
+.tableau .stack > .card{
+  --w:82px !important;
+  width:82px !important;
+  flex:0 0 82px;
+}
+.card.agent{isolation:isolate;contain:layout paint}
+.card.agent .ch{
+  position:relative;z-index:2;min-height:2.05em;
+  display:flex;align-items:center;justify-content:center;line-height:1.1;
+}
+.card.agent .art{
+  position:absolute;z-index:1;inset:2.05em 0 0;height:auto !important;
+  display:flex;align-items:center;justify-content:center;
+  padding:3px 2px 5px 1.15em !important;overflow:hidden;
+}
+.card.agent .agent-art-img{
+  display:block;width:100% !important;height:100% !important;
+  max-width:100%;max-height:100%;object-fit:contain !important;
+  object-position:center center;transform:scale(1.04);
+  transition:transform .28s ease,filter .28s ease;
+}
+.card.agent:hover .agent-art-img{transform:scale(1.09)}
+.card.agent .icons{
+  position:absolute;z-index:5;top:2.45em;left:.22em;
+  display:flex;flex-direction:column;align-items:center;gap:.2em;
+  width:1.7em;margin:0;padding:.16em;border-radius:.55em;
+  background:rgba(20,35,31,.22);backdrop-filter:blur(2px);
+}
+.card.agent .icons li{
+  display:grid;place-items:center;flex:0 0 1.42em;
+  width:1.42em;height:1.42em;min-width:1.42em;min-height:1.42em;
+  font-size:1em;line-height:1;border:1px solid rgba(255,255,255,.95);
+  border-radius:.38em;opacity:.9;text-shadow:0 1px 2px #0008;
+}
+.card.agent .icons li.on{
+  opacity:1;transform:scale(1.08);outline:2px solid var(--gold);outline-offset:1px;
+}
+.tableau .cnt{z-index:8}
+.panel{min-width:0}
+.panel .tableau{overflow:visible}
+.card{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+@media(max-width:720px){
+  .tableau{grid-template-columns:repeat(auto-fill,minmax(76px,76px));gap:10px 7px}
+  .tableau .stack{width:76px;min-width:76px;min-height:112px}
+  .tableau .stack > .card{--w:74px !important;width:74px !important;flex-basis:74px}
+}
+@media(prefers-reduced-motion:reduce){
+  .card.agent .agent-art-img{transition:none}
+}
