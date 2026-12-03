@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="bs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Avenue — Infinity Edition</title>
+<meta name="description" content="Online dvoigračka špijunska kartaška igra za dvoje — fan verzija Agent Avenue (advanced mode) s beskonačnim Black Market kartama.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕵️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="toast" role="status"></div>
+
+<!-- ============ POČETNI EKRAN ============ -->
+<section id="screen-home" class="screen">
+  <div class="home-card">
+    <div class="logo">
+      <small>INFINITY EDITION</small>
+      <h1>AGENT<br>AVENUE</h1>
+      <p>Dvije špijunke, jedna ulica, nula povjerenja.</p>
+    </div>
+    <label class="field">Tvoje ime
+      <input id="nameInput" maxlength="16" placeholder="npr. Agent Fox" autocomplete="off">
+    </label>
+    <div class="home-actions">
+      <button class="btn primary big" id="btnCreate">Napravi sobu</button>
+      <div class="join-row">
+        <input id="codeInput" maxlength="4" placeholder="KOD" autocomplete="off" spellcheck="false">
+        <button class="btn big" id="btnJoin">Pridruži se</button>
+      </div>
+      <button class="btn ghost" id="btnBot">🤖 Igraj protiv računara (za vježbu)</button>
+      <button class="btn ghost" id="btnRules">📖 Pravila i karte</button>
+    </div>
+    <p class="fine">Neslužbena fan igra inspirirana društvenom igrom „Agent Avenue" (advanced mode). Sve Black Market karte su beskonačne.</p>
+  </div>
+</section>
+
+<!-- ============ LOBBY ============ -->
+<section id="screen-lobby" class="screen hidden">
+  <div class="home-card">
+    <div class="logo"><small>SOBA</small><h1 id="lobbyCode">----</h1></div>
+    <p class="center">Pošalji ovaj kod (ili link) prijatelju. Igra počinje čim se pridruži.</p>
+    <div class="home-actions">
+      <button class="btn primary big" id="btnCopyLink">📋 Kopiraj link za prijatelja</button>
+      <button class="btn ghost" id="btnLeaveLobby">← Nazad</button>
+    </div>
+    <div class="waiting"><span></span><span></span><span></span></div>
+  </div>
+</section>
+
+<!-- ============ IGRA ============ -->
+<section id="screen-game" class="screen hidden">
+  <header class="topbar">
+    <div class="brand">AGENT AVENUE <em>∞</em></div>
+    <div class="top-mid"><span id="roomChip" class="chip"></span><span id="turnChip" class="chip"></span></div>
+    <div class="top-right">
+      <button class="btn small" id="btnLogOpen">📜 Dnevnik</button>
+      <button class="btn small" id="btnRules2">📖 Pravila</button>
+      <button class="btn small" id="btnQuit">Izađi</button>
+    </div>
+  </header>
+
+  <div id="prompt" class="prompt"></div>
+
+  <div class="layout">
+    <div class="col">
+      <aside class="panel" id="oppPanel"></aside>
+      <div class="panel" id="logPanel"></div>
+    </div>
+
+    <main class="center">
+      <div class="boardwrap">
+        <div class="board" id="board">
+          <div class="bcenter" id="bcenter"></div>
+          <div class="meeples" id="meeples"></div>
+        </div>
+      </div>
+      <div class="tablerow"><div class="zone" id="playZone"></div></div>
+    </main>
+
+    <div class="col">
+      <aside class="panel" id="mePanel"></aside>
+      <div class="panel" id="supplyZone"></div>
+    </div>
+  </div>
+
+  <footer class="handbar" id="handBar"></footer>
+</section>
+
+<!-- ============ MODALI ============ -->
+<div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
+
+<script src="game.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

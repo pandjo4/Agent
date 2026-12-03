@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: agent-avenue-infinity
+    runtime: node
+    plan: free
+    buildCommand: echo "nema ovisnosti"
+    startCommand: node server.js
+    healthCheckPath: /healthz
