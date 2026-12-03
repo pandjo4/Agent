@@ -153,7 +153,7 @@
           ${g.active === seat && !g.over ? '<span class="tag">NA POTEZU</span>' : ''}${online ? '' : '<span class="tag off">offline</span>'}</div>
         <div class="meta">Odbacivanja: ${P.discards}/${P.discardLimit} · Ruka do ${P.handSize}${isMe ? ` · Ruka: ${P.hand.length}` : ''}</div>
         ${backs}
-        <div class="sec">Agenti u igri</div><div class="tableau">${tableauHTML(P.tableau, 66)}</div>
+        <div class="sec">Agenti u igri</div><div class="tableau">${tableauHTML(P.tableau, 82)}</div>
         <div class="sec">Black Market (${P.bm.length}/2)</div><div class="bmlist">${P.bm.length ? P.bm.map(bmChip).join('') : '<div class="empty">Nema akcionih karata.</div>'}</div>`;
     };
     $('oppPanel').className = 'panel' + (g.active === opp && !g.over ? ' active' : '');
@@ -250,11 +250,13 @@
       }
     } else if (g.lastPlay) {
       const L = g.lastPlay;
+      const animateReveal = S.lastPlayAnimTurn !== L.turn;
+      S.lastPlayAnimTurn = L.turn;
       const who = (s) => esc(g.names[s]);
       const upOwner = L.choice === 'up' ? L.chooser : L.active, downOwner = L.choice === 'down' ? L.chooser : L.active;
-      h = `<h4><span>Prošli potez</span></h4><div class="slots">
-        <div class="slot">${agentCard(L.up, { w: 70 })}<div>GORE → <b>${who(upOwner)}</b></div></div>
-        <div class="slot">${agentCard(L.down, { w: 70 })}<div>DOLJE → <b>${who(downOwner)}</b></div></div></div>`;
+      h = `<h4><span>Otkrivanje prethodnog poteza</span><span class="reveal-note">Obje karte su sada otkrivene</span></h4><div class="slots">
+        <div class="slot ${animateReveal ? 'slot-reveal' : ''}">${agentCard(L.up, { w: 86, cls: animateReveal ? 'card-reveal' : '' })}<div>GORE → <b>${who(upOwner)}</b></div></div>
+        <div class="slot ${animateReveal ? 'slot-reveal delay' : ''}">${agentCard(L.down, { w: 86, cls: animateReveal ? 'card-reveal' : '' })}<div>DOLJE → <b>${who(downOwner)}</b></div></div></div>`;
     } else h = `<h4><span>Zona igranja</span></h4><div class="empty" style="text-align:center;padding:18px 0">Odigrane karte će se pojaviti ovdje.</div>`;
     $('playZone').innerHTML = h;
     document.querySelectorAll('[data-slot]').forEach((s) => { s.onclick = () => { S[s.dataset.slot] = null; render(); }; });
