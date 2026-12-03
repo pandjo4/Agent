@@ -5,7 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const S = { view: null, code: null, token: null, seat: 0, selUp: null, selDown: null, es: null, logOpen: false, lastEndShown: false };
+  const S = { view: null, code: null, token: null, seat: 0, selUp: null, selDown: null, es: null, logOpen: false, lastEndShown: false, prevHandIds: null, newHandIds: new Set() };
 
   // ---------- pomoćne ----------
   let toastT;
@@ -77,7 +77,7 @@
     const lvl = o.level;
     const icons = A.icons.map((ic, i) => iconHTML(ic, lvl === i)).join('');
     return `<div class="card agent t-${card.type}${o.cls ? ' ' + o.cls : ''}" style="--w:${o.w || 104}px" data-id="${esc(card.id)}" title="${esc(A.name)}: ${A.icons.map((i) => (i === 'WIN' ? 'POBJEDA' : i === 'LOSE' ? 'PORAZ' : i)).join(' / ')}">
-      <div class="ch">${esc(A.name)}</div><div class="art">${A.emoji}</div><ul class="icons">${icons}</ul>${o.ribbon ? `<div class="ribbon">${o.ribbon}</div>` : ''}</div>`;
+      <div class="ch">${esc(A.name)}</div><div class="art"><img class="agent-art-img" src="assets/agents/${card.type}.png" alt="" onerror="this.remove();this.nextElementSibling.style.display='grid'"><span class="art-fallback">${A.emoji}</span></div><ul class="icons">${icons}</ul>${o.ribbon ? `<div class="ribbon">${o.ribbon}</div>` : ''}</div>`;
   }
   function backCard(w, cls) { return `<div class="card back${cls ? ' ' + cls : ''}" style="--w:${w || 56}px"><div class="bk"><i>🕵️</i>AGENT<br>AVENUE</div></div>`; }
   function bmCard(id, o) {
@@ -133,8 +133,7 @@
     } else html = '…';
     let btns = '';
     if (!g.over && g.phase === 'play' && act === me) {
-      const okp = S.selUp && S.selDown && canPlayPairClient(g, S.selUp, S.selDown);
-      btns = `<button class="btn primary" id="btnPlay" ${okp ? '' : 'disabled'}>Odigraj ▶</button>`;
+      btns = '';
     } else if (!g.over && g.phase === 'recruit' && chooser === me) {
       btns = '<button class="btn primary" data-rec="up">Regrutuj GORNJU ⬆</button><button class="btn primary" data-rec="down">Regrutuj SKRIVENU 🂠</button>';
     }
@@ -170,8 +169,7 @@
     $('bcenter').innerHTML = `
       <div class="tuglbl"><span>${dotHTML(0)} ${esc(g.names[0])}</span><span>${esc(g.names[1])} ${dotHTML(1)}</span></div>
       <div class="tugbar"><i style="left:${Math.max(3, Math.min(97, pos))}%"></i></div>
-      <div class="dist"><div><b>${d0}</b>polja do hvatanja<br>(${esc(g.names[0])})</div><div><b>${d1}</b>polja do hvatanja<br>(${esc(g.names[1])})</div></div>
-      <div class="deckrow"><span>🂠 Agent špil: <b>${g.deckCount}</b></span><span>🕶️ Black Market špil: <b>${g.bmDeckCount}</b></span></div>`;
+      <div class="deckrow"><span>🂠 Agent: <b>${g.deckCount}</b></span><span>🕶️ Tržnica: <b>${g.bmDeckCount}</b></span></div>`;
     buildBoardOnce();
   }
 
@@ -187,7 +185,9 @@
       if (G.BMS.indexOf(i) !== -1) { cls += ' bm'; ico = '🕶️'; }
       el.className = cls; el.style.gridColumn = c[0] + 1; el.style.gridRow = c[1] + 1;
       const dir = i <= 4 ? 0 : i <= 8 ? 1 : i <= 13 ? 2 : 3;
-      el.innerHTML = `<span class="n">${i}</span>${ico ? `<span class="ico">${ico}</span>` : `<span class="arr" style="font-size:clamp(14px,2.6vw,22px)">${arrows[dir]}</span>`}`;
+      const iconSrc = i === G.HOMES[0] ? 'assets/icons/green_house.png' : i === G.HOMES[1] ? 'assets/icons/blue_house.png' : G.BMS.includes(i) ? 'assets/icons/black_market.png' : '';
+      const fallbackIcon = i === G.HOMES[0] || i === G.HOMES[1] ? '🏠' : G.BMS.includes(i) ? '🕶️' : '';
+      el.innerHTML = `<span class="n">${i}</span>${ico ? `<span class="ico">${iconSrc ? `<img src="${iconSrc}" alt="" onerror="this.remove();this.nextElementSibling.style.display='block'">` : ''}<span class="ico-fallback">${fallbackIcon}</span></span>` : `<span class="arr" style="font-size:clamp(14px,2.6vw,22px)">${arrows[dir]}</span>`}`;
       b.insertBefore(el, $('bcenter'));
     });
     const meeSVG = '<svg viewBox="0 0 100 100"><path d="M50 8c-9 0-15 6-15 14 0 5 2 9 6 12-10 4-20 13-22 26-1 6 3 8 8 8h10c-1 9-4 15-10 20-3 3-1 6 3 6h60c4 0 6-3 3-6-6-5-9-11-10-20h10c5 0 9-2 8-8-2-13-12-22-22-26 4-3 6-7 6-12 0-8-6-14-15-14z" fill="currentColor" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>';
@@ -263,18 +263,22 @@
   // ----- ruka -----
   function renderHand(v, g, me) {
     const mine = g.phase === 'play' && g.active === me && !g.over;
+    const handIds = g.me.hand.map(c => c.id);
+    if (S.prevHandIds) S.newHandIds = new Set(handIds.filter(id => !S.prevHandIds.includes(id)));
+    S.prevHandIds = handIds;
     if (S.selUp && !g.me.hand.some((c) => c.id === S.selUp)) S.selUp = null;
     if (S.selDown && !g.me.hand.some((c) => c.id === S.selDown)) S.selDown = null;
     if (!mine) S.selUp = S.selDown = null;
     const cards = g.me.hand.map((c) => {
       const tag = c.id === S.selUp ? 'GORE' : c.id === S.selDown ? 'DOLJE' : '';
-      return agentCard(c, { w: 100, cls: (mine ? 'clickable ' : 'dim ') + (tag ? 'sel' : ''), ribbon: tag });
+      return agentCard(c, { w: 100, cls: (mine ? 'clickable ' : 'dim ') + (tag ? 'sel' : '') + (S.newHandIds.has(c.id) ? ' card-drawn' : ''), ribbon: tag });
     }).join('') || '<div class="empty" style="color:#cfe">Ruka je prazna.</div>';
     const nSel = (S.selUp ? 1 : 0) + (S.selDown ? 1 : 0);
     const canDiscard = mine && nSel === 1 && g.me.discards < g.me.discardLimit && g.deckCount > 0;
     $('handBar').innerHTML = `<div class="hand" id="hand">${cards}</div>
       <div class="handinfo"><div>Tvoja ruka: <b>${g.me.hand.length}</b> / ${g.me.handSize}</div>
       <div>Odbacivanja: <b>${g.me.discards}/${g.me.discardLimit}</b></div>
+      ${mine ? `<button class="btn primary small" id="btnPlayHand" ${S.selUp && S.selDown && canPlayPairClient(g,S.selUp,S.selDown) ? '' : 'disabled'}>Odigraj ▶</button>` : ''}
       <button class="btn small" id="btnDiscard" ${canDiscard ? '' : 'disabled'} title="Odaberi tačno jednu kartu, odbaci je i povuci novu">♻ Odbaci odabranu</button></div>`;
     if (mine) document.querySelectorAll('#hand .card').forEach((el) => {
       el.onclick = () => {
@@ -284,6 +288,7 @@
         render();
       };
     });
+    const bp = $('btnPlayHand'); if (bp) bp.onclick = () => doAction({ type: 'play', up: S.selUp, down: S.selDown }, () => { S.selUp = S.selDown = null; });
     const bd = $('btnDiscard'); if (bd) bd.onclick = () => { const id = S.selUp || S.selDown; S.selUp = S.selDown = null; doAction({ type: 'discard', card: id }); };
   }
 

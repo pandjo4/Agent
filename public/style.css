@@ -207,3 +207,38 @@ button{font:inherit;cursor:pointer}
   .brand{font-size:17px}
   .top-right .btn.small{padding:4px 7px}
 }
+
+
+/* ---------- slike agenata i polja ---------- */
+.card.agent .art{position:relative;isolation:isolate;overflow:hidden}
+.card.agent .agent-art-img{width:82%;height:88%;object-fit:contain;position:relative;z-index:1;filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))}
+.card.agent .art-fallback{position:absolute;inset:0;display:none;place-items:center;font-size:3.5em;z-index:0}
+.card.agent .agent-art-img:not([src=""]){outline:0}
+.card.agent{border-color:var(--cc);box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--cc),white 25%),0 3px 8px rgba(0,0,0,.25)}
+.cell .ico{width:70%;height:70%;display:grid;place-items:center}
+.cell .ico img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px #0005)}
+.cell .ico-fallback{display:none;position:absolute;font-size:clamp(15px,2.5vw,25px)}
+.bcenter{min-width:0;overflow:hidden;gap:7px;padding:9px 12px;font-size:clamp(10px,1.2vw,12px)}
+.tuglbl{gap:8px;align-items:center;white-space:nowrap;overflow:hidden}
+.tuglbl span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tugbar{height:13px;flex:none}
+.tugbar i{height:21px;top:-5px}
+.deckrow{gap:8px;flex-wrap:wrap;font-size:clamp(9px,1vw,11px)}
+.deckrow span{white-space:nowrap}
+.card-drawn{animation:cardArrive .65s cubic-bezier(.2,.8,.2,1) both}
+@keyframes cardArrive{0%{transform:translateY(-34px) scale(.72);opacity:0;filter:brightness(1.8)}65%{transform:translateY(-8px) scale(1.08);opacity:1}100%{transform:translateY(0) scale(1);filter:none}}
+.handbar{align-items:center}
+.handinfo{min-width:145px}
+.handinfo #btnPlayHand{font-size:14px;padding:9px 14px;box-shadow:0 3px 0 #154a39}
+#playZone .slots{align-items:center}
+#playZone .slot{cursor:pointer}
+@media(max-width:620px){
+ .bcenter{padding:5px 7px;gap:5px}
+ .tuglbl{font-size:9px}
+ .deckrow{font-size:8px;gap:4px}
+ .handbar{gap:8px;padding:7px 8px}
+ .hand{gap:8px;padding-top:12px}
+ .hand .card{--w:86px}
+ .handinfo{min-width:110px;font-size:11px}
+ .handinfo #btnPlayHand{padding:7px 9px}
+}
