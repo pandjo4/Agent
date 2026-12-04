@@ -29,10 +29,10 @@ Bez ovisnosti — samo Node.js (>= 18). Server: HTTP + Server-Sent Events.
 Napomene: na besplatnom Renderu servis „zaspi" nakon ~15 min neaktivnosti (prvo otvaranje traje ~50 s),
 a restart briše aktivne sobe (stanje je u memoriji). Osvježavanje stranice tokom partije je sigurno.
 
-
-## Dorade u ovoj verziji
-- Ispravljeno skupljanje kartica u arsenalu: kartice sada imaju stabilnu širinu i visinu, a tri simbola kretanja ostaju čitljiva.
-- Ilustracije agenata sada koriste cijeli raspoloživi prostor kartice uz `object-fit: contain`, bez odsijecanja.
-- Dodane su glađe, suptilnije animacije i jasniji slojevi između ilustracije, naslova i simbola.
-- Ispravljen životni ciklus SSE veze: klijenti se sada uklanjaju kada se zatvori odgovor/stream, a ne čim se završi čitanje HTTP zahtjeva.
-- Provjereni su JavaScript sintaksa, testovi karata (63/63) i simulacija 2.000 partija (0 zaglavljenih).
+## UI v2 (changelog)
+- Ispravljen prikaz karata: slika agenta se više ne siječe na pola (`object-fit: contain`, apsolutno pozicioniranje).
+- Ispravljene ikone kretanja u arsenalu (uzrok: `--w` u postotku kvario `font-size`) + bedž trenutnog nivoa na kartama u igri.
+- Slike konvertovane u WebP i obrezane (2,5 MB → ~370 KB). Originali su u `_originals_png/` (ne serviraju se).
+- Glatke animacije: hod figura sa skokom i +N/−N oznakama, nove karte u ruci/arsenalu, bez treperenja.
+- Zvuk (🔊 uklj/isklj), tipke: `1–9` odabir karte, `Enter` odigraj, `Esc` zatvori; naslov taba pokazuje kad si na potezu.
+- Server: gzip, keširanje slika, WebP MIME.

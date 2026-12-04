@@ -5,7 +5,8 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const S = { view: null, code: null, token: null, seat: 0, selUp: null, selDown: null, es: null, logOpen: false, lastEndShown: false, prevHandIds: null, newHandIds: new Set() };
+  const setHTML = (el, html) => { if (el._h !== html) { el.innerHTML = html; el._h = html; } };
+  const S = { seenTab: null, handInit: false, lastPos: null, wasMine: false, view: null, code: null, token: null, seat: 0, selUp: null, selDown: null, es: null, logOpen: false, lastEndShown: false, prevHandIds: null, newHandIds: new Set() };
 
   // ---------- pomoćne ----------
   let toastT;
@@ -26,6 +27,33 @@
   const getName = () => { const v = $('nameInput').value.trim(); try { if (v) localStorage.setItem('aa_name', v); } catch (e) { /* */ } return v; };
   function show(id) { ['screen-home', 'screen-lobby', 'screen-game'].forEach((s) => $(s).classList.toggle('hidden', s !== id)); }
 
+  // ---------- zvuk (sintetizovan, bez fajlova) ----------
+  const Snd = {
+    on: (() => { try { return localStorage.getItem('aa_sound') !== '0'; } catch (e) { return true; } })(), ctx: null,
+    tone(f, d, type, vol, when) {
+      if (!this.on) return;
+      try {
+        const C = this.ctx || (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
+        if (C.state === 'suspended') C.resume();
+        const t0 = C.currentTime + (when || 0), o = C.createOscillator(), g = C.createGain();
+        o.type = type || 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol || 0.08, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+        o.connect(g); g.connect(C.destination); o.start(t0); o.stop(t0 + d + 0.02);
+      } catch (e) { /* zvuk nije kritičan */ }
+    },
+    pick() { this.tone(660, 0.06, 'triangle', 0.06); },
+    step() { this.tone(300 + Math.random() * 60, 0.07, 'square', 0.025); },
+    turn() { this.tone(523, 0.12, 'sine', 0.07); this.tone(784, 0.16, 'sine', 0.07, 0.11); },
+    win() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.08, i * 0.13)); },
+    lose() { [392, 330, 262].forEach((f, i) => this.tone(f, 0.28, 'sawtooth', 0.04, i * 0.18)); }
+  };
+  const syncSoundBtn = () => { const b = $('btnSound'); if (b) b.textContent = Snd.on ? '🔊' : '🔇'; };
+  $('btnSound').onclick = () => { Snd.on = !Snd.on; try { localStorage.setItem('aa_sound', Snd.on ? '1' : '0'); } catch (e) { /* */ } syncSoundBtn(); Snd.pick(); };
+  syncSoundBtn();
+  // učitaj slike unaprijed da se kartice nikad ne pojavljuju "na pola"
+  G.AGENT_ORDER.forEach((t) => { const i = new Image(); i.src = `assets/agents/${t}.webp`; });
+  ['green_house', 'blue_house', 'black_market'].forEach((n) => { const i = new Image(); i.src = `assets/icons/${n}.webp`; });
+
   // ---------- veza ----------
   let unloading = false;
   window.addEventListener('beforeunload', () => { unloading = true; });
@@ -44,8 +72,9 @@
       else setTimeout(() => { if (S.es === es && S.code) connect(); }, 2000);
     };
   }
-  function enter(j) { S.code = j.code; S.token = j.token; S.seat = j.seat; S.selUp = S.selDown = null; save(); connect(); }
-  function leave() { if (S.es) S.es.close(); clearSave(); S.view = null; S.code = null; closeModal(); history.replaceState(null, '', location.pathname); show('screen-home'); }
+  function resetAnim() { S.tugPos = null; S.seenTab = null; S.handInit = false; S.lastPos = null; S.wasMine = false; document.title = 'Agent Avenue - Infinity Edition'; }
+  function enter(j) { resetAnim(); S.code = j.code; S.token = j.token; S.seat = j.seat; S.selUp = S.selDown = null; save(); connect(); }
+  function leave() { resetAnim(); disp[0] = disp[1] = null; if (S.es) S.es.close(); clearSave(); S.view = null; S.code = null; closeModal(); history.replaceState(null, '', location.pathname); show('screen-home'); }
 
   $('btnCreate').onclick = async () => { const n = getName(); const j = await post('/api/create', { name: n }); if (j) enter(j); };
   $('btnBot').onclick = async () => { const n = getName(); const j = await post('/api/create', { name: n, bot: true }); if (j) enter(j); };
@@ -65,33 +94,39 @@
   };
 
   // ---------- crtanje karata ----------
-  function iconHTML(ic, on) {
-    let cls = 'z', txt = '0';
-    if (ic === 'WIN') { cls = 'w'; txt = '✔'; } else if (ic === 'LOSE') { cls = 'l'; txt = '✖'; }
-    else if (ic > 0) { cls = 'p'; txt = String(ic); } else if (ic < 0) { cls = 'n'; txt = String(ic); }
-    return `<li class="${cls}${on ? ' on' : ''}">${txt}</li>`;
+  function iconInfo(ic) {
+    if (ic === 'WIN') return { cls: 'w', txt: '✔' };
+    if (ic === 'LOSE') return { cls: 'l', txt: '✖' };
+    if (ic > 0) return { cls: 'p', txt: '+' + ic };
+    if (ic < 0) return { cls: 'n', txt: String(ic) };
+    return { cls: 'z', txt: '0' };
   }
+  function iconHTML(ic, on) { const i = iconInfo(ic); return `<li class="${i.cls}${on ? ' on' : ''}">${i.txt.replace('+', '')}</li>`; }
   function agentCard(card, o) {
     o = o || {};
     const A = G.AGENTS[card.type];
     const lvl = o.level;
     const icons = A.icons.map((ic, i) => iconHTML(ic, lvl === i)).join('');
-    return `<div class="card agent t-${card.type}${o.cls ? ' ' + o.cls : ''}" style="--w:${o.w || 104}px" data-id="${esc(card.id)}" title="${esc(A.name)}: ${A.icons.map((i) => (i === 'WIN' ? 'POBJEDA' : i === 'LOSE' ? 'PORAZ' : i)).join(' / ')}">
-      <div class="ch">${esc(A.name)}</div><div class="art"><img class="agent-art-img" src="assets/agents/${card.type}.png" alt="" draggable="false" decoding="async" onerror="this.remove();this.nextElementSibling.style.display='grid'"><span class="art-fallback">${A.emoji}</span></div><ul class="icons">${icons}</ul>${o.ribbon ? `<div class="ribbon">${o.ribbon}</div>` : ''}</div>`;
+    const badge = o.badge && lvl !== undefined ? (() => { const i = iconInfo(A.icons[lvl]); return `<div class="lvlbadge ${i.cls}">${i.txt}</div>`; })() : '';
+    const tip = `${A.name}: ${A.icons.map((i) => (i === 'WIN' ? 'POBJEDA' : i === 'LOSE' ? 'PORAZ' : i)).join(' / ')}`;
+    return `<div class="card agent t-${card.type} sz-${o.size || 'slot'}${o.cls ? ' ' + o.cls : ''}" data-id="${esc(card.id)}" title="${esc(tip)}">
+      <div class="art"><img class="agent-art-img" src="assets/agents/${card.type}.webp" alt="${esc(A.name)}" draggable="false" decoding="async" onerror="this.remove();this.parentNode.querySelector('.art-fallback').style.display='grid'"><span class="art-fallback">${A.emoji}</span></div>
+      <ul class="icons">${icons}</ul>${badge}<div class="ch">${esc(A.name)}</div>${o.ribbon ? `<div class="ribbon">${o.ribbon}</div>` : ''}</div>`;
   }
-  function backCard(w, cls) { return `<div class="card back${cls ? ' ' + cls : ''}" style="--w:${w || 56}px"><div class="bk"><i>🕵️</i>AGENT<br>AVENUE</div></div>`; }
+  function backCard(w, cls) { return `<div class="card back${cls ? ' ' + cls : ''}"${w ? ` style="--w:${w}px"` : ''}><div class="bk"><i>🕵️</i>AGENT<br>AVENUE</div></div>`; }
   function bmCard(id, o) {
     o = o || {}; const B = G.BM[id];
-    return `<div class="card bm${o.cls ? ' ' + o.cls : ''}" style="--w:${o.w || 150}px" data-bm="${id}"><div class="bmh"><span class="inf">∞</span>${esc(B.name)}</div><div class="art">${B.emoji}</div><p class="txt">${esc(B.text)}</p></div>`;
+    return `<div class="card bm${o.cls ? ' ' + o.cls : ''}" data-bm="${id}"><div class="bmh"><span class="inf">∞</span>${esc(B.name)}</div><div class="art">${B.emoji}</div><p class="txt">${esc(B.text)}</p></div>`;
   }
   function bmChip(id) { const B = G.BM[id]; return `<div class="bmchip"><div class="em">${B.emoji}</div><div><b>∞ ${esc(B.name)}</b><span>${esc(B.text)}</span></div></div>`; }
-  function tableauHTML(tab, w) {
+  function tableauHTML(tab) {
     if (!tab.length) return '<div class="empty">Još nema regrutovanih agenata.</div>';
     const groups = {};
     tab.forEach((c) => { (groups[c.type] = groups[c.type] || []).push(c); });
     return G.AGENT_ORDER.filter((t) => groups[t]).map((t) => {
-      const n = groups[t].length;
-      return `<div class="stack">${n > 1 ? `<span class="cnt">×${n}</span>` : ''}${agentCard(groups[t][n - 1], { w, level: Math.min(n, 3) - 1 })}</div>`;
+      const n = groups[t].length, top = groups[t][n - 1];
+      const fresh = S.seenTab && !S.seenTab.has(top.id);
+      return `<div class="stack${n > 1 ? ' multi' : ''}">${n > 1 ? `<span class="cnt">×${n}</span>` : ''}${agentCard(top, { size: 'tab', badge: true, level: Math.min(n, 3) - 1, cls: fresh ? 'card-recruit' : '' })}</div>`;
     }).join('');
   }
 
@@ -104,6 +139,7 @@
     show('screen-game');
     const g = v.game, me = v.you, opp = 1 - me;
     S.seat = me;
+    if (g.turn === 1 && S.seenTab && S.handInit) resetAnim();
     $('roomChip').textContent = `Soba ${v.code}`;
     $('turnChip').textContent = `Potez ${g.turn}`;
     renderPrompt(v, g, me);
@@ -113,6 +149,7 @@
     renderHand(v, g, me);
     animateMeeples(g);
     renderModal(v, g, me);
+    S.seenTab = new Set(g.me.tableau.concat(g.opp.tableau).map((c) => c.id));
   }
 
   function renderPrompt(v, g, me) {
@@ -138,8 +175,10 @@
       btns = '<button class="btn primary" data-rec="up">Regrutuj GORNJU ⬆</button><button class="btn primary" data-rec="down">Regrutuj SKRIVENU 🂠</button>';
     }
     el.className = 'prompt' + (mine ? ' mine' : '');
-    el.innerHTML = `<div class="ptext">${html}</div>${btns ? `<div class="pbtns">${btns}</div>` : ''}`;
-    const bp = $('btnPlay'); if (bp) bp.onclick = () => doAction({ type: 'play', up: S.selUp, down: S.selDown }, () => { S.selUp = S.selDown = null; });
+    setHTML(el, `<div class="ptext">${html}</div>${btns ? `<div class="pbtns">${btns}</div>` : ''}`);
+    if (mine && !S.wasMine) Snd.turn();
+    S.wasMine = mine;
+    document.title = mine && !g.over ? '🟡 Tvoj potez! — Agent Avenue' : 'Agent Avenue - Infinity Edition';
     el.querySelectorAll('[data-rec]').forEach((b) => { b.onclick = () => doAction({ type: 'recruit', choice: b.dataset.rec }); });
   }
 
@@ -153,28 +192,34 @@
           ${g.active === seat && !g.over ? '<span class="tag">NA POTEZU</span>' : ''}${online ? '' : '<span class="tag off">offline</span>'}</div>
         <div class="meta">Odbacivanja: ${P.discards}/${P.discardLimit} · Ruka do ${P.handSize}${isMe ? ` · Ruka: ${P.hand.length}` : ''}</div>
         ${backs}
-        <div class="sec">Agenti u igri</div><div class="tableau">${tableauHTML(P.tableau, 82)}</div>
+        <div class="sec">Agenti u igri</div><div class="tableau">${tableauHTML(P.tableau)}</div>
         <div class="sec">Black Market (${P.bm.length}/2)</div><div class="bmlist">${P.bm.length ? P.bm.map(bmChip).join('') : '<div class="empty">Nema akcionih karata.</div>'}</div>`;
     };
     $('oppPanel').className = 'panel' + (g.active === opp && !g.over ? ' active' : '');
     $('mePanel').className = 'panel' + (g.active === me && !g.over ? ' active' : '');
-    $('oppPanel').innerHTML = pn(opp, false);
-    const lp = $('logPanel'); lp.innerHTML = `<div class="sec" style="margin-top:0">Dnevnik</div><div class="log" id="sideLog">${logHTML(g)}</div>`; const sl = $('sideLog'); sl.scrollTop = sl.scrollHeight;
-    $('mePanel').innerHTML = pn(me, true);
+    setHTML($('oppPanel'), pn(opp, false));
+    const lp = $('logPanel'); const lh = `<div class="sec" style="margin-top:0">Dnevnik</div><div class="log" id="sideLog">${logHTML(g)}</div>`; if (lp._h !== lh) { setHTML(lp, lh); const sl = $('sideLog'); sl.scrollTop = sl.scrollHeight; }
+    setHTML($('mePanel'), pn(me, true));
   }
 
   function renderBoardCenter(v, g, me) {
     const d0 = g.dist[0], d1 = g.dist[1];
-    const pos = (d0 / 18) * 100;
-    $('bcenter').innerHTML = `
+    const pos = Math.max(3, Math.min(97, (d0 / 18) * 100));
+    setHTML($('bcenter'), `
       <div class="tuglbl"><span>${dotHTML(0)} ${esc(g.names[0])}</span><span>${esc(g.names[1])} ${dotHTML(1)}</span></div>
-      <div class="tugbar"><i style="left:${Math.max(3, Math.min(97, pos))}%"></i></div>
-      <div class="deckrow"><span>🂠 Agent: <b>${g.deckCount}</b></span><span>🕶️ Tržnica: <b>${g.bmDeckCount}</b></span></div>`;
+      <div class="tugbar"><i></i></div>
+      <div class="deckrow"><span>🂠 Agent: <b>${g.deckCount}</b></span><span>🕶️ Tržnica: <b>${g.bmDeckCount}</b></span></div>`);
+    const tb = document.querySelector('#bcenter .tugbar i');
+    if (tb) {
+      if (S.tugPos === undefined || S.tugPos === null) S.tugPos = pos;
+      tb.style.left = S.tugPos + '%';
+      if (S.tugPos !== pos) { S.tugPos = pos; requestAnimationFrame(() => requestAnimationFrame(() => { tb.style.left = pos + '%'; })); }
+    }
     buildBoardOnce();
   }
 
   // ----- ploča -----
-  let boardBuilt = false, meepleEls = [null, null];
+  let boardBuilt = false, meepleEls = [null, null], cellEls = [];
   function buildBoardOnce() {
     if (boardBuilt) return; boardBuilt = true;
     const b = $('board'); const arrows = ['→', '↓', '←', '↑'];
@@ -185,38 +230,56 @@
       if (G.BMS.indexOf(i) !== -1) { cls += ' bm'; ico = '🕶️'; }
       el.className = cls; el.style.gridColumn = c[0] + 1; el.style.gridRow = c[1] + 1;
       const dir = i <= 4 ? 0 : i <= 8 ? 1 : i <= 13 ? 2 : 3;
-      const iconSrc = i === G.HOMES[0] ? 'assets/icons/green_house.png' : i === G.HOMES[1] ? 'assets/icons/blue_house.png' : G.BMS.includes(i) ? 'assets/icons/black_market.png' : '';
+      const iconSrc = i === G.HOMES[0] ? 'assets/icons/green_house.webp' : i === G.HOMES[1] ? 'assets/icons/blue_house.webp' : G.BMS.includes(i) ? 'assets/icons/black_market.webp' : '';
       const fallbackIcon = i === G.HOMES[0] || i === G.HOMES[1] ? '🏠' : G.BMS.includes(i) ? '🕶️' : '';
-      el.innerHTML = `<span class="n">${i}</span>${ico ? `<span class="ico">${iconSrc ? `<img src="${iconSrc}" alt="" onerror="this.remove();this.nextElementSibling.style.display='block'">` : ''}<span class="ico-fallback">${fallbackIcon}</span></span>` : `<span class="arr" style="font-size:clamp(14px,2.6vw,22px)">${arrows[dir]}</span>`}`;
-      b.insertBefore(el, $('bcenter'));
+      el.innerHTML = `<span class="n">${i}</span>${ico ? `<span class="ico">${iconSrc ? `<img src="${iconSrc}" alt="" onerror="this.remove();this.nextElementSibling.style.display='block'">` : ''}<span class="ico-fallback">${fallbackIcon}</span></span>` : `<span class="arr">${arrows[dir]}</span>`}`;
+      b.insertBefore(el, $('bcenter')); cellEls[i] = el;
     });
     const meeSVG = '<svg viewBox="0 0 100 100"><path d="M50 8c-9 0-15 6-15 14 0 5 2 9 6 12-10 4-20 13-22 26-1 6 3 8 8 8h10c-1 9-4 15-10 20-3 3-1 6 3 6h60c4 0 6-3 3-6-6-5-9-11-10-20h10c5 0 9-2 8-8-2-13-12-22-22-26 4-3 6-7 6-12 0-8-6-14-15-14z" fill="currentColor" stroke="#fff" stroke-width="5" stroke-linejoin="round"/></svg>';
     [0, 1].forEach((s) => { const m = document.createElement('div'); m.className = `meeple s${s}`; m.innerHTML = meeSVG; $('meeples').appendChild(m); meepleEls[s] = m; });
   }
   const disp = [null, null], timers = [null, null];
-  function placeMeeples(g) {
+  const cellPct = (r) => { const c = G.COORDS[r]; return [(c[0] + 0.5) / 6 * 100, (c[1] + 0.5) / 5 * 100]; };
+  function placeMeeples() {
     const rings = [0, 1].map((s) => G.ringOf(s, disp[s]));
     [0, 1].forEach((s) => {
-      const c = G.COORDS[rings[s]]; const m = meepleEls[s];
+      const [x, y] = cellPct(rings[s]); const m = meepleEls[s];
       const same = rings[0] === rings[1];
-      m.style.left = ((c[0] + 0.5) / 6 * 100 + (same ? (s === 0 ? -3.6 : 3.6) : 0)) + '%';
-      m.style.top = ((c[1] + 0.5) / 5 * 100) + '%';
+      m.style.left = (x + (same ? (s === 0 ? -3.6 : 3.6) : 0)) + '%';
+      m.style.top = y + '%';
       m.classList.toggle('me', s === S.seat);
       m.style.zIndex = same ? 5 + s : 5;
     });
+    cellEls.forEach((c, i) => { c.classList.toggle('occ0', i === rings[0]); c.classList.toggle('occ1', i === rings[1]); });
+  }
+  function popDelta(s, n, delay) {
+    setTimeout(() => {
+      const [x, y] = cellPct(G.ringOf(s, disp[s] === null ? 0 : disp[s]));
+      const p = document.createElement('div');
+      p.className = 'mpop ' + (n > 0 ? 'p' : 'n'); p.textContent = n > 0 ? '+' + n : String(n);
+      p.style.left = x + '%'; p.style.top = y + '%';
+      $('meeples').appendChild(p); setTimeout(() => p.remove(), 1600);
+    }, delay);
   }
   function animateMeeples(g) {
+    const fresh = g.turn === 1 && g.pos[0] === 0 && g.pos[1] === 0;
     [0, 1].forEach((s) => {
       const target = g.pos[s];
-      if (disp[s] === null || (g.turn === 1 && g.pos[0] === 0 && g.pos[1] === 0)) { clearInterval(timers[s]); disp[s] = target; return; }
+      if (disp[s] === null || fresh) { clearInterval(timers[s]); disp[s] = target; return; }
+      const diff = target - (S.lastPos ? S.lastPos[s] : disp[s]);
+      const dist = Math.abs(target - disp[s]);
+      if (diff !== 0 && dist > 0) popDelta(s, diff, dist * 150);
       clearInterval(timers[s]);
-      if (disp[s] === target) return;
+      if (dist === 0) return;
+      const every = Math.max(90, Math.min(200, 1000 / dist));
       timers[s] = setInterval(() => {
         if (disp[s] === target) { clearInterval(timers[s]); return; }
-        disp[s] += Math.sign(target - disp[s]); placeMeeples(g);
-      }, 190);
+        disp[s] += Math.sign(target - disp[s]); placeMeeples();
+        const m = meepleEls[s]; m.classList.remove('hop'); void m.offsetWidth; m.classList.add('hop'); Snd.step();
+      }, every);
     });
-    placeMeeples(g);
+    S.lastPos = g.pos.slice();
+    placeMeeples();
   }
 
   // ----- tržnica + zona igranja -----
@@ -228,25 +291,25 @@
     return hand.every((c) => c.type === ca.type);
   }
   function renderTable(v, g, me) {
-    $('supplyZone').innerHTML = `<div class="pname">🕶️ Ponuda Crne tržnice</div><div class="meta">Sve karte su trajne (∞). Staješ li tačno na tržnicu — uzmi 1.</div><div class="bmlist" style="margin-top:8px">${g.bmSupply.map(bmChip).join('')}</div>`;
+    setHTML($('supplyZone'), `<div class="pname">🕶️ Ponuda Crne tržnice</div><div class="meta">Sve karte su trajne (∞). Staješ li tačno na tržnicu — uzmi 1.</div><div class="bmlist" style="margin-top:8px">${g.bmSupply.map(bmChip).join('')}</div>`);
     let h = '';
     const act = g.active, chooser = 1 - act;
     if (g.phase === 'play' && act === me) {
       const slot = (key, label) => {
         const id = S[key]; const c = id && g.me.hand.find((x) => x.id === id);
-        return `<div class="slot" data-slot="${key}">${c ? agentCard(c, { w: 76, cls: 'clickable' }) : `<div class="ph" style="--w:76px">?</div>`}<div>${label}</div></div>`;
+        return `<div class="slot" data-slot="${key}">${c ? agentCard(c, { size: 'slot', cls: 'clickable' }) : `<div class="ph sz-slot">?</div>`}<div>${label}</div></div>`;
       };
       h = `<h4><span>Tvoje karte za ovaj potez</span><span>klik na kartu u ruci ↓</span></h4><div class="slots">${slot('selUp', 'GORE (vidljiva)')}${slot('selDown', 'DOLJE (skrivena)')}</div>`;
     } else if (g.phase === 'recruit' && g.play) {
       const down = g.play.down;
       if (chooser === me) {
         h = `<h4><span>Odluči koga regrutuješ</span></h4><div class="slots">
-          <div class="slot">${agentCard(g.play.up, { w: 76 })}<div>GORE (vidljiva)</div></div>
-          <div class="slot">${down ? agentCard(down, { w: 76 }) : backCard(76)}<div>${down ? 'DOLJE (Wiretap 🎧)' : 'DOLJE (skrivena)'}</div></div></div>`;
+          <div class="slot">${agentCard(g.play.up, { size: 'slot' })}<div>GORE (vidljiva)</div></div>
+          <div class="slot">${down ? agentCard(down, { size: 'slot' }) : backCard(0, 'sz-slot')}<div>${down ? 'DOLJE (Wiretap 🎧)' : 'DOLJE (skrivena)'}</div></div></div>`;
       } else {
         h = `<h4><span>Tvoje odigrane karte</span></h4><div class="slots">
-          <div class="slot">${agentCard(g.play.up, { w: 76 })}<div>GORE</div></div>
-          <div class="slot">${g.play.down ? agentCard(g.play.down, { w: 76 }) : backCard(76)}<div>DOLJE</div></div></div>`;
+          <div class="slot">${agentCard(g.play.up, { size: 'slot' })}<div>GORE</div></div>
+          <div class="slot">${g.play.down ? agentCard(g.play.down, { size: 'slot' }) : backCard(0, 'sz-slot')}<div>DOLJE</div></div></div>`;
       }
     } else if (g.lastPlay) {
       const L = g.lastPlay;
@@ -255,43 +318,64 @@
       const who = (s) => esc(g.names[s]);
       const upOwner = L.choice === 'up' ? L.chooser : L.active, downOwner = L.choice === 'down' ? L.chooser : L.active;
       h = `<h4><span>Otkrivanje prethodnog poteza</span><span class="reveal-note">Obje karte su sada otkrivene</span></h4><div class="slots">
-        <div class="slot ${animateReveal ? 'slot-reveal' : ''}">${agentCard(L.up, { w: 86, cls: animateReveal ? 'card-reveal' : '' })}<div>GORE → <b>${who(upOwner)}</b></div></div>
-        <div class="slot ${animateReveal ? 'slot-reveal delay' : ''}">${agentCard(L.down, { w: 86, cls: animateReveal ? 'card-reveal' : '' })}<div>DOLJE → <b>${who(downOwner)}</b></div></div></div>`;
+        <div class="slot ${animateReveal ? 'slot-reveal' : ''}">${agentCard(L.up, { size: 'slot', cls: animateReveal ? 'card-reveal' : '' })}<div>GORE → <b>${who(upOwner)}</b></div></div>
+        <div class="slot ${animateReveal ? 'slot-reveal delay' : ''}">${agentCard(L.down, { size: 'slot', cls: animateReveal ? 'card-reveal' : '' })}<div>DOLJE → <b>${who(downOwner)}</b></div></div></div>`;
     } else h = `<h4><span>Zona igranja</span></h4><div class="empty" style="text-align:center;padding:18px 0">Odigrane karte će se pojaviti ovdje.</div>`;
-    $('playZone').innerHTML = h;
+    setHTML($('playZone'), h);
     document.querySelectorAll('[data-slot]').forEach((s) => { s.onclick = () => { S[s.dataset.slot] = null; render(); }; });
   }
 
-  // ----- ruka -----
+  // ----- ruka (karte se ponovo koriste po ID-u => glatke tranzicije, bez treperenja) -----
   function renderHand(v, g, me) {
     const mine = g.phase === 'play' && g.active === me && !g.over;
-    const handIds = g.me.hand.map(c => c.id);
-    if (S.prevHandIds) S.newHandIds = new Set(handIds.filter(id => !S.prevHandIds.includes(id)));
-    S.prevHandIds = handIds;
-    if (S.selUp && !g.me.hand.some((c) => c.id === S.selUp)) S.selUp = null;
-    if (S.selDown && !g.me.hand.some((c) => c.id === S.selDown)) S.selDown = null;
+    const hand0 = g.me.hand;
+    if (S.selUp && !hand0.some((c) => c.id === S.selUp)) S.selUp = null;
+    if (S.selDown && !hand0.some((c) => c.id === S.selDown)) S.selDown = null;
     if (!mine) S.selUp = S.selDown = null;
-    const cards = g.me.hand.map((c) => {
+    const bar = $('handBar');
+    if (!$('hand')) bar.innerHTML = '<div class="hand" id="hand"></div><div class="handinfo" id="handInfo"></div>';
+    const hand = $('hand');
+    const existing = new Map();
+    [...hand.children].forEach((e) => { if (e.dataset && e.dataset.id) existing.set(e.dataset.id, e); else e.remove(); });
+    const ordered = [];
+    hand0.forEach((c, idx) => {
       const tag = c.id === S.selUp ? 'GORE' : c.id === S.selDown ? 'DOLJE' : '';
-      return agentCard(c, { w: 100, cls: (mine ? 'clickable ' : 'dim ') + (tag ? 'sel' : '') + (S.newHandIds.has(c.id) ? ' card-drawn' : ''), ribbon: tag });
-    }).join('') || '<div class="empty" style="color:#cfe">Ruka je prazna.</div>';
+      let el = existing.get(c.id);
+      if (!el) {
+        const t = document.createElement('div');
+        t.innerHTML = agentCard(c, { size: 'hand', cls: S.handInit ? 'card-drawn' : '' });
+        el = t.firstElementChild; el.tabIndex = 0; el.setAttribute('role', 'button');
+        el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
+        const img = el.querySelector('img'); if (img) img.addEventListener('animationend', () => {}); // placeholder za buduće
+        el.addEventListener('animationend', () => el.classList.remove('card-drawn'));
+      }
+      existing.delete(c.id);
+      el.classList.toggle('clickable', mine); el.classList.toggle('dim', !mine); el.classList.toggle('sel', !!tag);
+      el.setAttribute('aria-pressed', tag ? 'true' : 'false');
+      let r = el.querySelector('.ribbon');
+      if (tag) { if (!r) { r = document.createElement('div'); r.className = 'ribbon'; el.appendChild(r); } r.textContent = tag; } else if (r) r.remove();
+      el.onclick = mine ? () => selectCard(c.id) : null;
+      ordered.push(el);
+    });
+    existing.forEach((e) => e.remove());
+    ordered.forEach((el, i) => { if (hand.children[i] !== el) hand.insertBefore(el, hand.children[i] || null); });
+    if (!ordered.length) hand.innerHTML = '<div class="empty" style="color:#cfe">Ruka je prazna.</div>';
+    S.handInit = true;
+
     const nSel = (S.selUp ? 1 : 0) + (S.selDown ? 1 : 0);
     const canDiscard = mine && nSel === 1 && g.me.discards < g.me.discardLimit && g.deckCount > 0;
-    $('handBar').innerHTML = `<div class="hand" id="hand">${cards}</div>
-      <div class="handinfo"><div>Tvoja ruka: <b>${g.me.hand.length}</b> / ${g.me.handSize}</div>
+    const canPlay = mine && S.selUp && S.selDown && canPlayPairClient(g, S.selUp, S.selDown);
+    setHTML($('handInfo'), `<div>Ruka: <b>${hand0.length}</b> / ${g.me.handSize}</div>
       <div>Odbacivanja: <b>${g.me.discards}/${g.me.discardLimit}</b></div>
-      ${mine ? `<button class="btn primary small" id="btnPlayHand" ${S.selUp && S.selDown && canPlayPairClient(g,S.selUp,S.selDown) ? '' : 'disabled'}>Odigraj ▶</button>` : ''}
-      <button class="btn small" id="btnDiscard" ${canDiscard ? '' : 'disabled'} title="Odaberi tačno jednu kartu, odbaci je i povuci novu">♻ Odbaci odabranu</button></div>`;
-    if (mine) document.querySelectorAll('#hand .card').forEach((el) => {
-      el.onclick = () => {
-        const id = el.dataset.id;
-        if (S.selUp === id) S.selUp = null; else if (S.selDown === id) S.selDown = null;
-        else if (!S.selUp) S.selUp = id; else if (!S.selDown) S.selDown = id; else S.selDown = id;
-        render();
-      };
-    });
+      ${mine ? `<button class="btn primary small" id="btnPlayHand" ${canPlay ? '' : 'disabled'}>Odigraj ▶<kbd>Enter</kbd></button>` : ''}
+      <button class="btn small" id="btnDiscard" ${canDiscard ? '' : 'disabled'} title="Odaberi tačno jednu kartu, odbaci je i povuci novu">♻ Odbaci odabranu</button>`);
     const bp = $('btnPlayHand'); if (bp) bp.onclick = () => doAction({ type: 'play', up: S.selUp, down: S.selDown }, () => { S.selUp = S.selDown = null; });
     const bd = $('btnDiscard'); if (bd) bd.onclick = () => { const id = S.selUp || S.selDown; S.selUp = S.selDown = null; doAction({ type: 'discard', card: id }); };
+  }
+  function selectCard(id) {
+    if (S.selUp === id) S.selUp = null; else if (S.selDown === id) S.selDown = null;
+    else if (!S.selUp) S.selUp = id; else if (!S.selDown) S.selDown = id; else S.selDown = id;
+    Snd.pick(); render();
   }
 
   async function doAction(action, after) {
@@ -310,6 +394,7 @@
     if ((kind === 'log' || kind === 'rules') && !needsBm) { if (kind === 'log') refreshLog(); return; }
     if (g.over) {
       const win = g.winner === me;
+      if (!S.endSounded) { S.endSounded = true; win ? Snd.win() : Snd.lose(); }
       openModal(`<div class="endbanner ${win ? 'win' : 'lose'}"><p class="trophy">${win ? '🏆' : '🕵️'}</p><h2>${win ? 'POBJEDA!' : 'PORAZ'}</h2>
         <p>${esc(g.reason)}</p>
         <div class="row"><button class="btn primary big" id="btnRematch">${v.rematch[me] ? 'Čekam protivnika…' : '🔁 Revanš'}</button><button class="btn big" id="btnLog2">📜 Dnevnik</button><button class="btn big" id="btnExit">Izađi</button></div>
@@ -319,7 +404,7 @@
       $('btnLog2').onclick = () => { closeModal(); openLog(); };
       return;
     }
-    if (kind === 'end') closeModal();
+    if (kind === 'end') { S.endSounded = false; closeModal(); }
     const p = g.pending;
     if (g.phase === 'bm' && p && p.seat === me) {
       if (p.type === 'bm_pick') {
@@ -373,6 +458,15 @@
       <div class="row"><button class="btn primary" id="btnCloseM">Zatvori</button></div></div>`, 'rules');
     $('btnCloseM').onclick = closeModal;
   }
+
+  // ---------- tipkovnica ----------
+  document.addEventListener('keydown', (e) => {
+    if (/INPUT|TEXTAREA/.test((e.target.tagName || ''))) return;
+    const m = $('modal');
+    if (!m.classList.contains('hidden')) { if (e.key === 'Escape' && !['bm', 'end'].includes($('modalCard').dataset.kind)) closeModal(); return; }
+    if (e.key === 'Enter') { const b = $('btnPlayHand'); if (b && !b.disabled) { e.preventDefault(); b.click(); } return; }
+    if (/^[1-9]$/.test(e.key)) { const c = $('hand') && $('hand').children[+e.key - 1]; if (c && c.classList.contains('clickable')) c.click(); }
+  });
 
   // ---------- start ----------
   (function init() {
